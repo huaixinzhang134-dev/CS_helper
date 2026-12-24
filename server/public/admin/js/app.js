@@ -466,7 +466,10 @@ async function loadWinners() {
   try {
     const data = await API.getOfficialTop30(2026);
     renderWinners(data.winners || []);
-  } catch (e) { showError(e); }
+  } catch (e) {
+    renderWinners([]);   // 拉取失败时仍显示 30 个空行，保证可以录入
+    showError(e);
+  }
 }
 
 function renderWinners(winners) {
@@ -485,15 +488,15 @@ function renderWinners(winners) {
 }
 
 function addWinnerRow() {
-  // 找到第一个空的 slot 自动填充
-  const inputs = document.querySelectorAll('#winnerList .winner-row');
-  let nextSlot = 1;
-  for (const row of inputs) {
-    const name = row.querySelector('.player-name').value.trim();
-    if (name) nextSlot++;
-  }
-  if (nextSlot > 30) { alert('已达 30 名上限'); return; }
-  // scroll to the slot
+  const list = document.getElementById('winnerList');
+  if (!list) return;
+  if (!list.querySelector('.winner-row')) renderWinners([]);
+  // 找到第一个还没填选手名称的名次行，滚动过去并聚焦
+  const emptyRow = [...list.querySelectorAll('.winner-row')]
+    .find(r => !r.querySelector('.player-name').value.trim());
+  if (!emptyRow) { alert('已达 30 名上限'); return; }
+  emptyRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  emptyRow.querySelector('.player-id').focus();
 }
 
 async function saveWinners() {

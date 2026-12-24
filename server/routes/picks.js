@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 选手年度猜测路由（每位 top 独立提交，覆盖式，每 slot 最多 3 次）
  *
  * POST   /api/picks/submit          提交某 top 的选择（覆盖上次）
@@ -19,6 +19,42 @@ const { verifyAdminToken } = require('./admin-auth');
 
 const CURRENT_YEAR = 2026;
 const MAX_SUBMISSIONS_PER_SLOT = 3;
+
+/**
+ * 兼容历史数据库：official_top30 的列名可能与当前代码不一致
+ * （早期库可能缺少 rank 列或把排名列命名为 ranking/position/slot 等），
+ * 启动时自动补齐所需列，避免官方 Top30 的查询/写入全部报 500。
+ */
+async function ensureOfficialTop30Schema() {
+  try {
+    const [cols] = await query('SHOW COLUMNS FROM official_top30');
+    const names = cols.map(c => c.Field.toLowerCase());
+    const need = {
+      rank: '`rank` TINYINT UNSIGNED NOT NULL DEFAULT 0',
+      player_game_id: "player_game_id VARCHAR(64) NOT NULL DEFAULT ''",
+      player_name: "player_name VARCHAR(64) NOT NULL DEFAULT ''",
+      set_by: 'set_by VARCHAR(64) NULL',
+    };
+    if (!names.includes('rank')) {
+      const alt = ['ranking', 'position', 'slot', 'rank_no', 'place', 'top'].find(n => names.includes(n));
+      if (alt) {
+        await query(`ALTER TABLE official_top30 CHANGE COLUMN \`${alt}\` \`rank\` TINYINT UNSIGNED NOT NULL DEFAULT 0`);
+        names.push('rank');
+        delete need.rank;
+        console.log(`[picks] official_top30 列 ${alt} 已重命名为 rank`);
+      }
+    }
+    for (const [col, ddl] of Object.entries(need)) {
+      if (!names.includes(col)) {
+        await query(`ALTER TABLE official_top30 ADD COLUMN ${ddl}`);
+        console.log(`[picks] official_top30 已补充列 ${col}`);
+      }
+    }
+  } catch (e) {
+    console.error('[picks] ensureOfficialTop30Schema:', e.message);
+  }
+}
+ensureOfficialTop30Schema();
 
 /** 管理员认证中间件（与 nicknames 路由一致） */
 function adminAuth(req, res, next) {
