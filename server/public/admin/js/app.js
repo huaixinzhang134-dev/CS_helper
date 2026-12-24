@@ -417,28 +417,38 @@ async function reviewComment(id, status) {
 }
 
 // ==================== 猜测管理 ====================
+function renderSlotConfig() {
+  const grid = document.getElementById('slotGrid');
+  const cfg = window._slotConfig || {};
+  let html = '';
+  for (let i = 1; i <= 30; i++) {
+    const can = cfg[i] !== false;
+    html += `<div class="slot-switch ${can ? 'on' : 'off'}" data-slot="${i}" onclick="toggleSlot(${i})">
+      <span class="label">Top${i}</span>
+      <div class="switch-track"><div class="switch-knob"></div></div>
+      <span class="status">${can ? '开启' : '关闭'}</span>
+    </div>`;
+  }
+  grid.innerHTML = html;
+}
+
 async function loadSlotConfig() {
   try {
     const data = await API.getPickConfig(2026);
-    const grid = document.getElementById('slotGrid');
-    let html = '';
+    // 补齐 1-30，缺省视为开启（与后端“无记录即可提交”一致）
+    const cfg = {};
     for (let i = 1; i <= 30; i++) {
-      const can = data.config[i] !== false;
-      html += `<div class="slot-switch ${can ? 'on' : 'off'}" data-slot="${i}" onclick="toggleSlot(${i})">
-        <span class="label">Top${i}</span>
-        <div class="switch-track"><div class="switch-knob"></div></div>
-        <span class="status">${can ? '开启' : '关闭'}</span>
-      </div>`;
+      cfg[i] = !(data.config && data.config[i] === false);
     }
-    grid.innerHTML = html;
-    window._slotConfig = data.config;
+    window._slotConfig = cfg;
+    renderSlotConfig();
   } catch (e) { showError(e); }
 }
 
 function toggleSlot(slot) {
-  window._slotConfig = window._slotConfig || {};
+  if (!window._slotConfig) return;
   window._slotConfig[slot] = !(window._slotConfig[slot] !== false);
-  loadSlotConfig(); // 刷新显示
+  renderSlotConfig(); // 只重绘，不重新拉取，避免改动被服务端数据覆盖
   document.getElementById('saveSlotBtn').style.background = '#e67e22';
   document.getElementById('saveSlotBtn').textContent = '有未保存更改，点击保存';
 }

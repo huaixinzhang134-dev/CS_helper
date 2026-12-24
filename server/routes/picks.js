@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 选手年度猜测路由（每位 top 独立提交，覆盖式，每 slot 最多 3 次）
  *
  * POST   /api/picks/submit          提交某 top 的选择（覆盖上次）
@@ -15,9 +15,21 @@ const express = require('express');
 const router = express.Router();
 const { query } = require('../db/pool');
 const { authMiddleware } = require('../middleware/auth');
+const { verifyAdminToken } = require('./admin-auth');
 
 const CURRENT_YEAR = 2026;
 const MAX_SUBMISSIONS_PER_SLOT = 3;
+
+/** 管理员认证中间件（与 nicknames 路由一致） */
+function adminAuth(req, res, next) {
+  const auth = req.headers.authorization || '';
+  const match = auth.match(/^Bearer\s+(.+)$/i);
+  if (!match) return res.status(401).json({ code: 401, message: '未登录', data: null });
+  const username = verifyAdminToken(match[1]);
+  if (!username) return res.status(401).json({ code: 401, message: '登录已过期', data: null });
+  req.adminUsername = username;
+  next();
+}
 
 // ============================================================
 // POST /api/picks/submit
@@ -186,7 +198,7 @@ router.get('/config', async (req, res, next) => {
 // POST /api/picks/admin/config
 // Body: { year: 2026, config: { "1": true, "2": false, ... } }
 // ============================================================
-router.post('/admin/config', async (req, res, next) => {
+router.post('/admin/config', adminAuth, async (req, res, next) => {
   try {
     const { year = CURRENT_YEAR, config } = req.body || {};
     if (!config) return res.status(400).json({ code: 400, message: '缺少 config', data: null });
@@ -207,7 +219,7 @@ router.post('/admin/config', async (req, res, next) => {
 // POST /api/picks/admin/official
 // Body: { year: 2026, winners: [{ rank: 1, playerGameId: "123", playerName: "s1mple" }, ...] }
 // ============================================================
-router.post('/admin/official', async (req, res, next) => {
+router.post('/admin/official', adminAuth, async (req, res, next) => {
   try {
     const { year = CURRENT_YEAR, winners, adminOpenid } = req.body || {};
     if (!winners || !Array.isArray(winners) || winners.length === 0) {
@@ -227,7 +239,7 @@ router.post('/admin/official', async (req, res, next) => {
 // ============================================================
 // 管理员接口：查看年度官方 Top30
 // ============================================================
-router.get('/admin/official', async (req, res, next) => {
+router.get('/admin/official', adminAuth, async (req, res, next) => {
   try {
     const year = parseInt(req.query.year || String(CURRENT_YEAR), 10);
     const [rows] = await query(
@@ -245,7 +257,7 @@ router.get('/admin/official', async (req, res, next) => {
 // 管理员接口：核对猜测结果
 // GET /api/picks/admin/check?year=2026&matchThreshold=20
 // ============================================================
-router.get('/admin/check', async (req, res, next) => {
+router.get('/admin/check', adminAuth, async (req, res, next) => {
   try {
     const year = parseInt(req.query.year || String(CURRENT_YEAR), 10);
     const matchThreshold = parseInt(req.query.matchThreshold || '0', 10);
@@ -305,7 +317,7 @@ router.get('/admin/check', async (req, res, next) => {
 // 管理员接口：发放代币奖励
 // POST /api/picks/admin/award
 // ============================================================
-router.post('/admin/award', async (req, res, next) => {
+router.post('/admin/award', adminAuth, async (req, res, next) => {
   try {
     const { year = CURRENT_YEAR, matchThreshold = 15, coinsPerMatch = 10, adminOpenid = 'admin' } = req.body || {};
 
